@@ -84,22 +84,28 @@ namespace StateMachineBuddy
             //add all the message names
             AddMessages(stateMachine.Messages);
 
-            //set the initial state
-            SetInitialState(stateMachine.InitialState);
+            //set the initial state, if the source machine has one
+            if (stateMachine.InitialState != null)
+            {
+                SetInitialState(stateMachine.InitialState);
+            }
         }
 
         /// <summary>
         /// Sets the initial state of the state machine.
         /// </summary>
         /// <param name="initialState">The name of the initial state.</param>
+        /// <exception cref="ArgumentException">Thrown if the state has not been added to the state machine.</exception>
         public void SetInitialState(string initialState)
         {
-            if (States.Contains(initialState))
+            if (initialState == null || !States.Contains(initialState))
             {
-                InitialState = initialState;
-                PrevState = initialState;
-                CurrentState = initialState;
+                throw new ArgumentException($"Cannot set initial state to \"{initialState}\": the state machine does not contain that state. Add the states before setting the initial state.", nameof(initialState));
             }
+
+            InitialState = initialState;
+            PrevState = initialState;
+            CurrentState = initialState;
         }
 
         /// <summary>
@@ -253,10 +259,25 @@ namespace StateMachineBuddy
                 state.Value.RemoveStateMachine(stateModel);
             }
 
-            //Reset the initial state if necessary
-            if (stateModel.StateNames.Contains(CurrentState))
+            //Clear the initial state if it was removed
+            if (InitialState != null && stateModel.StateNames.Contains(InitialState))
             {
-                ForceState(InitialState);
+                InitialState = null;
+            }
+
+            //Reset the current state if it was removed
+            if (CurrentState != null && stateModel.StateNames.Contains(CurrentState))
+            {
+                if (InitialState != null)
+                {
+                    ForceState(InitialState);
+                }
+                else
+                {
+                    //nowhere valid to go, so the machine is uninitialized again
+                    PrevState = null;
+                    CurrentState = null;
+                }
             }
         }
 
@@ -267,8 +288,14 @@ namespace StateMachineBuddy
         /// <summary>
         /// Resets the state machine to its initial state and fires the ResetEvent.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown if no initial state has been set.</exception>
         public void ResetToInitialState()
         {
+            if (InitialState == null)
+            {
+                throw new InvalidOperationException("Cannot reset the state machine: no initial state has been set. Call SetInitialState first.");
+            }
+
             PrevState = InitialState;
             CurrentState = InitialState;
 
@@ -281,8 +308,14 @@ namespace StateMachineBuddy
         /// </summary>
         /// <param name="message">The message to send.</param>
         /// <returns>True if the state changed, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">Thrown if the state machine has no current state.</exception>
         public virtual bool SendStateMessage(string message)
         {
+            if (CurrentState == null)
+            {
+                throw new InvalidOperationException("Cannot send a message: the state machine has no current state. Call SetInitialState first.");
+            }
+
             //get the current state
             if (StateTable.ContainsKey(CurrentState))
             {
@@ -318,7 +351,7 @@ namespace StateMachineBuddy
         public void ForceState(string state)
         {
             //will the state change after forcing it?
-            if ((state != CurrentState) && StateTable.ContainsKey(state))
+            if ((state != null) && (state != CurrentState) && StateTable.ContainsKey(state))
             {
                 //set the previous state
                 PrevState = CurrentState;

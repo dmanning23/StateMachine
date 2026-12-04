@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using Shouldly;
 using StateMachineBuddy;
 using System;
@@ -78,14 +78,146 @@ namespace Tests
         }
 
         [Test]
-        public void SetInitialState_InvalidState_DoesNothing()
+        public void SetInitialState_InvalidState_ThrowsAndKeepsState()
         {
             _stateMachine.AddStates(new[] { "A", "B" });
             _stateMachine.SetInitialState("A");
 
-            _stateMachine.SetInitialState("Invalid");
+            Should.Throw<ArgumentException>(() => _stateMachine.SetInitialState("Invalid"));
 
             _stateMachine.InitialState.ShouldBe("A");
+            _stateMachine.CurrentState.ShouldBe("A");
+        }
+
+        [Test]
+        public void SetInitialState_BeforeStatesAdded_Throws()
+        {
+            Should.Throw<ArgumentException>(() => _stateMachine.SetInitialState("A"));
+
+            _stateMachine.InitialState.ShouldBeNull();
+        }
+
+        [Test]
+        public void SetInitialState_Null_Throws()
+        {
+            _stateMachine.AddStates(new[] { "A" });
+
+            Should.Throw<ArgumentException>(() => _stateMachine.SetInitialState(null));
+        }
+
+        #endregion
+
+        #region Uninitialized State Machine Tests
+
+        [Test]
+        public void ResetToInitialState_NoInitialState_ThrowsWithoutFiringEvents()
+        {
+            _stateMachine.AddStates(new[] { "A", "B" });
+            var eventFired = false;
+            _stateMachine.ResetEvent += (s, e) => eventFired = true;
+            _stateMachine.StateChangedEvent += (s, e) => eventFired = true;
+
+            Should.Throw<InvalidOperationException>(() => _stateMachine.ResetToInitialState());
+
+            eventFired.ShouldBeFalse();
+        }
+
+        [Test]
+        public void SendStateMessage_NoCurrentState_ThrowsInvalidOperation()
+        {
+            _stateMachine.AddStates(new[] { "A", "B" });
+            _stateMachine.AddMessages(new[] { "X" });
+
+            Should.Throw<InvalidOperationException>(() => _stateMachine.SendStateMessage("X"));
+        }
+
+        [Test]
+        public void ForceState_Null_DoesNothing()
+        {
+            _stateMachine.AddStates(new[] { "A" });
+            _stateMachine.SetInitialState("A");
+            var eventFired = false;
+            _stateMachine.StateChangedEvent += (s, e) => eventFired = true;
+
+            _stateMachine.ForceState(null);
+
+            _stateMachine.CurrentState.ShouldBe("A");
+            eventFired.ShouldBeFalse();
+        }
+
+        [Test]
+        public void StateChangedEvent_NeverHasNullStates_AfterInitialization()
+        {
+            _stateMachine.AddStates(new[] { "A", "B" });
+            _stateMachine.AddMessages(new[] { "X" });
+            _stateMachine.SetInitialState("A");
+            _stateMachine.Set("A", "X", "B");
+            StateChangeEventArgs<string> args = null;
+            _stateMachine.StateChangedEvent += (s, e) => args = e;
+
+            _stateMachine.SendStateMessage("X");
+            args.OldState.ShouldBe("A");
+            args.NewState.ShouldBe("B");
+
+            _stateMachine.ForceState("A");
+            args.OldState.ShouldBe("B");
+            args.NewState.ShouldBe("A");
+        }
+
+        [Test]
+        public void LoadStateMachine_InvalidInitialState_Throws()
+        {
+            var model = new StateMachineModel();
+            model.StateNames.Add("A");
+            model.MessageNames.Add("X");
+            model.Initial = "Typo";
+
+            Should.Throw<ArgumentException>(() => _stateMachine.LoadStateMachine(model));
+        }
+
+        [Test]
+        public void Constructor_Copy_UninitializedSource_StaysUninitialized()
+        {
+            _stateMachine.AddStates(new[] { "A", "B" });
+
+            var copy = new StringStateMachine(_stateMachine);
+
+            copy.States.Count.ShouldBe(2);
+            copy.InitialState.ShouldBeNull();
+            copy.CurrentState.ShouldBeNull();
+        }
+
+        [Test]
+        public void RemoveStateMachine_RemovesInitialAndCurrentState_ClearsStateWithoutThrowing()
+        {
+            _stateMachine.AddStates(new[] { "Base" });
+            var model = new StateMachineModel();
+            model.StateNames.Add("A");
+            model.StateNames.Add("B");
+            _stateMachine.AddStateMachine(model);
+            _stateMachine.SetInitialState("A");
+
+            _stateMachine.RemoveStateMachine(model);
+
+            _stateMachine.InitialState.ShouldBeNull();
+            _stateMachine.CurrentState.ShouldBeNull();
+            _stateMachine.PrevState.ShouldBeNull();
+        }
+
+        [Test]
+        public void RemoveStateMachine_RemovesCurrentState_ReturnsToInitialState()
+        {
+            _stateMachine.AddStates(new[] { "Base" });
+            _stateMachine.SetInitialState("Base");
+            var model = new StateMachineModel();
+            model.StateNames.Add("A");
+            _stateMachine.AddStateMachine(model);
+            _stateMachine.ForceState("A");
+
+            _stateMachine.RemoveStateMachine(model);
+
+            _stateMachine.InitialState.ShouldBe("Base");
+            _stateMachine.CurrentState.ShouldBe("Base");
         }
 
         #endregion

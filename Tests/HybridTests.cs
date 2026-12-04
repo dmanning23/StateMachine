@@ -81,7 +81,7 @@ namespace Tests
         [Test]
         public void InitialState_Invalid()
         {
-            _stateMachine.AddStateMachine(typeof(TestState), typeof(TestMessage), "catpants");
+            Should.Throw<ArgumentException>(() => _stateMachine.AddStateMachine(typeof(TestState), typeof(TestMessage), "catpants"));
 
             _stateMachine.InitialState.ShouldBeNull();
             _stateMachine.PrevState.ShouldBeNull();
@@ -103,7 +103,7 @@ namespace Tests
         public void SetInitialState_Invalid()
         {
             _stateMachine.AddStateMachine(typeof(TestState), typeof(TestMessage), "one");
-            _stateMachine.SetInitialState("catpants");
+            Should.Throw<ArgumentException>(() => _stateMachine.SetInitialState("catpants"));
 
             _stateMachine.InitialState.ShouldBe("one");
             _stateMachine.PrevState.ShouldBe("one");
